@@ -49,7 +49,7 @@ const total = data.reduce((n, k) => n + k.video.length, 0);
   {heroKlip
     ? <video muted loop playsinline autoplay poster="poster/showreel.jpg" src={heroKlip} aria-hidden="true"></video>
     : <img src="poster/showreel.jpg" alt="">}
-  <button class="putar" type="button" data-showreel aria-label="Play showreel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+  {!heroKlip && <button class="putar" type="button" data-showreel aria-label="Play showreel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>}
   <div class="judul">
     <h1>{situs.nama}</h1>
     <p>{situs.peran}. Event highlights, after movies, bumpers, and company profiles.</p>
