@@ -1,0 +1,25 @@
+# Run manually from the Actions tab: fetch videos from Drive, make loop clips, commit them.
+name: Make video clips
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  klip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - id: media
+        run: npm run media
+        continue-on-error: true
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/klip
+          git diff --cached --quiet || git commit -m "Add video clips"
+          git push
+      - if: steps.media.outcome == 'failure'
+        run: exit 1

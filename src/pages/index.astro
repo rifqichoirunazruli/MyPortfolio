@@ -1,0 +1,193 @@
+---
+import '@fontsource-variable/space-grotesk';
+import '@fontsource-variable/hanken-grotesk';
+import '../gaya.css';
+import { existsSync, readdirSync } from 'node:fs';
+import { karya } from '../data/karya.js';
+import { situs } from '../data/situs.js';
+
+const preview = !!process.env.PREVIEW; // artifact preview: Drive iframes are blocked there
+const ada = (p) => (existsSync(`public/${p}`) ? p : '');
+const data = karya.map((k) => ({
+  ...k,
+  poster: ada(`poster/${k.slug}.jpg`),
+  video: k.video.map(([judul, id, rasio], i) => ({ judul, id, rasio, klip: ada(`klip/${k.slug}-${i + 1}.mp4`) })),
+}));
+// Each tile uses the first video that has a clip and a usable shape.
+const tile = data.map((k) => {
+  const klip = k.video.filter((v) => v.klip);
+  return { ...k, klip: (klip.find((v) => v.rasio <= 1.8) ?? klip[0])?.klip ?? '' };
+});
+// Display font: drop the licensed Neue Machina Ultrabold file into public/font.
+const font = existsSync('public/font') ? readdirSync('public/font').find((f) => /machina.*ultra.*\.(woff2?|otf|ttf)$/i.test(f)) : '';
+const fontCss = font ? `@font-face{font-family:'Neue Machina';src:url('font/${encodeURIComponent(font)}');font-weight:800;font-display:swap}` : '';
+const jumlah = (n) => `${n} ${n === 1 ? 'video' : 'videos'}`;
+const heroKlip = ada('klip/showreel.mp4');
+const jenis = [['semua', 'All'], ['brand', 'Brand'], ['pemerintah', 'Government'], ['pendidikan', 'Education']];
+const total = data.reduce((n, k) => n + k.video.length, 0);
+---
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{`${situs.nama}, ${situs.peran}`}</title>
+<meta name="claude:search" content="Video portfolio: full-screen showreel, a mosaic of work by client that can be filtered, and a video player. Deep indigo and lilac look.">
+<meta name="description" content={`${situs.nama}, ${situs.peran}. ${total} videos for ${data.length} clients.`}>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27%3E%3Ccircle cx=%2712%27 cy=%2712%27 r=%2712%27 fill=%27%237a2fe0%27/%3E%3Cpath d=%27M9 6v12l9-6z%27 fill=%27white%27/%3E%3C/svg%3E">
+<meta name="theme-color" content="#02001a">
+{fontCss && <style is:inline set:html={fontCss}></style>}
+</head>
+<body>
+<header class="atas">
+  <a class="nama" href="#showreel">{situs.nama}</a>
+  <nav aria-label="Main"><a href="#work">Work</a><a href="#about">About</a><a href="#contact">Contact</a></nav>
+</header>
+
+<main>
+<section class="hero" id="showreel">
+  {heroKlip
+    ? <video muted loop playsinline autoplay poster="poster/showreel.jpg" src={heroKlip} aria-hidden="true"></video>
+    : <img src="poster/showreel.jpg" alt="">}
+  <button class="putar" type="button" data-showreel aria-label="Play showreel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+  <div class="judul">
+    <h1>{situs.nama}</h1>
+    <p>{situs.peran}. Event highlights, after movies, bumpers, and company profiles.</p>
+    <button class="tombol" type="button" data-showreel>Play showreel</button>
+  </div>
+</section>
+
+<section id="work">
+  <div class="kepala">
+    <h2>Work</h2>
+    <div class="saring" role="group" aria-label="Filter work">
+      {jenis.map(([k, t], i) => <button type="button" data-saring={k} aria-pressed={i === 0 ? 'true' : 'false'}>{t}</button>)}
+    </div>
+  </div>
+  <div class="mozaik">
+    {tile.map((k, i) => (
+      <a class:list={['tile', `t${i}`, `w${i % 3}`, { kosong: !k.klip && !k.poster }]} href={`#${k.slug}`} data-jenis={k.jenis}>
+        {k.klip
+          ? <video muted loop playsinline preload="none" poster={k.poster || undefined} data-src={k.klip} aria-hidden="true"></video>
+          : k.poster && <img src={k.poster} alt="" loading="lazy">}
+        <span class="ket"><strong>{k.klien}</strong><span>{jumlah(k.video.length)}</span></span>
+      </a>
+    ))}
+  </div>
+</section>
+
+<section id="about">
+  <h2>About</h2>
+  <p>{situs.bio}</p>
+</section>
+
+<section id="contact">
+  <h2>Have a video project?</h2>
+  <ul>
+    <li><a href={`mailto:${situs.email}`}>{situs.email}</a></li>
+    {situs.whatsapp && <li><a href={`https://wa.me/${situs.whatsapp}`}>WhatsApp</a></li>}
+    {situs.instagram && <li><a href={`https://instagram.com/${situs.instagram}`}>Instagram</a></li>}
+  </ul>
+</section>
+</main>
+
+<dialog id="pemutar" aria-labelledby="p-judul">
+  <div class="p-atas"><p id="p-klien"></p><button type="button" id="tutup">Close</button></div>
+  <div class="layar" id="layar"></div>
+  <div class="p-info"><h2 id="p-judul"></h2><a id="p-drive" target="_blank" rel="noopener">Open in Google Drive</a></div>
+  <div class="daftar" id="daftar"></div>
+  <div class="p-nav"><button type="button" id="sebelum"></button><button type="button" id="sesudah"></button></div>
+</dialog>
+
+<script type="application/json" id="data" set:html={JSON.stringify({ karya: data, showreel: situs.showreel, heroKlip, preview }).replace(/</g, '\\u003c')}></script>
+<script is:inline>
+{
+  const { karya, showreel, heroKlip, preview } = JSON.parse(document.getElementById('data').textContent);
+  const $ = (id) => document.getElementById(id);
+  const tenang = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const dlg = $('pemutar');
+  const reel = { slug: 'play-showreel', klien: 'Showreel', video: [{ judul: 'Showreel', id: showreel, rasio: 16 / 9, klip: heroKlip }], poster: 'poster/showreel.jpg' };
+  let kini = null;
+
+  // Clips load and play only while visible, to keep the page light.
+  const lihat = new IntersectionObserver((es) => es.forEach(({ target: v, isIntersecting }) => {
+    if (!isIntersecting) return v.pause();
+    if (!v.src) v.src = v.dataset.src;
+    if (!tenang) v.play().catch(() => {});
+  }), { rootMargin: '150px' });
+  document.querySelectorAll('.tile video').forEach((v) => lihat.observe(v));
+  if (tenang) document.querySelector('.hero video')?.pause();
+
+  function putar(i) {
+    const v = kini.video[i], l = $('layar');
+    l.replaceChildren();
+    l.style.setProperty('--r', v.rasio);
+    if (preview) {
+      if (v.klip) {
+        const el = Object.assign(document.createElement('video'), { src: v.klip, controls: true, loop: true, muted: true, playsInline: true });
+        l.append(el); el.play().catch(() => {});
+      } else {
+        const p = document.createElement('p');
+        p.textContent = 'The Drive player is blocked in this preview. On the live site, the video plays here.';
+        l.append(p);
+      }
+    } else {
+      const f = document.createElement('iframe');
+      Object.assign(f, { src: `https://drive.google.com/file/d/${v.id}/preview`, allow: 'autoplay; fullscreen', allowFullscreen: true, title: v.judul });
+      l.append(f);
+    }
+    $('p-judul').textContent = v.judul;
+    $('p-drive').href = `https://drive.google.com/file/d/${v.id}/view`;
+    [...$('daftar').children].forEach((b, n) => b.setAttribute('aria-current', n === i));
+    dlg.scrollTo({ top: 0, behavior: tenang ? 'auto' : 'smooth' });
+  }
+
+  function buka(k) {
+    kini = k;
+    $('p-klien').textContent = k.klien;
+    $('daftar').replaceChildren(...(k.video.length < 2 ? [] : k.video.map((v, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      if (v.klip) {
+        const el = Object.assign(document.createElement('video'), { src: v.klip, muted: true, loop: true, playsInline: true });
+        el.style.aspectRatio = v.rasio; b.append(el); if (!tenang) el.play().catch(() => {});
+      }
+      const s = document.createElement('span'); s.textContent = v.judul; b.append(s);
+      b.onclick = () => putar(i);
+      return b;
+    })));
+    const n = karya.indexOf(k), nav = [[$('sebelum'), karya[n - 1], 'Previous'], [$('sesudah'), karya[n + 1], 'Next']];
+    nav.forEach(([b, t, kata]) => {
+      b.hidden = n < 0 || !t;
+      if (t) { b.textContent = `${kata}: ${t.klien}`; b.onclick = () => { location.hash = t.slug; }; }
+    });
+    putar(0);
+    if (!dlg.open) dlg.showModal();
+  }
+
+  const rute = () => {
+    const h = location.hash.slice(1);
+    const k = h === reel.slug ? reel : karya.find((x) => x.slug === h);
+    if (k) buka(k); else if (dlg.open) dlg.close();
+  };
+  addEventListener('hashchange', rute);
+  document.querySelectorAll('[data-showreel]').forEach((b) => b.addEventListener('click', () => { location.hash = reel.slug; }));
+  $('tutup').onclick = () => dlg.close();
+  dlg.addEventListener('close', () => {
+    $('layar').replaceChildren(); $('daftar').replaceChildren();
+    if (kini && location.hash.slice(1) === kini.slug) history.replaceState(null, '', location.pathname + location.search);
+    kini = null;
+  });
+  rute();
+
+  const tombol = document.querySelectorAll('[data-saring]');
+  tombol.forEach((b) => b.addEventListener('click', () => {
+    const s = b.dataset.saring;
+    tombol.forEach((x) => x.setAttribute('aria-pressed', x === b));
+    document.querySelector('.mozaik').classList.toggle('tersaring', s !== 'semua');
+    document.querySelectorAll('.tile').forEach((t) => { t.hidden = s !== 'semua' && t.dataset.jenis !== s; });
+  }));
+}
+</script>
+</body>
+</html>
